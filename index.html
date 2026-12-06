@@ -76,6 +76,12 @@
       transform: translateY(-2px);
       box-shadow: 0 14px 28px rgba(79, 70, 229, 0.3);
     }
+    .btn:disabled {
+      opacity: 0.7;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: 0 8px 22px rgba(79, 70, 229, 0.12);
+    }
     .btn-outline {
       background-color: #FFFFFF;
       color: #0F172A;
@@ -125,6 +131,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      text-decoration: none;
     }
     .logo-dot {
       width: 9px;
@@ -655,7 +662,7 @@
       border: 1.5px solid #E2E8F0;
       font-size: 0.98rem;
       font-family: 'Inter', sans-serif;
-      transition: border 0.15s, background 0.15s;
+      transition: border 0.15s, background 0.15s, box-shadow 0.15s;
       background: #F8FAFC;
       color: #0F172A;
       resize: vertical;
@@ -668,6 +675,12 @@
       outline: none;
       border-color: #4F46E5;
       background: #FFFFFF;
+    }
+    .modal input.error,
+    .modal textarea.error {
+      border-color: #EF4444;
+      background: #FEF2F2;
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12);
     }
     .modal .btn {
       width: 100%;
@@ -707,7 +720,7 @@
 <!-- ========== HEADER ========== -->
 <header class="header">
   <div class="container header-inner">
-    <a href="#" class="logo" style="text-decoration:none;">
+    <a href="#" class="logo">
       <span class="logo-dot"></span>
       Александр <span>•</span> Создание сайтов
     </a>
@@ -938,18 +951,18 @@
       <p class="modal-sub">Оставьте заявку — свяжусь с вами в течение 15 минут и предложу решение под вашу задачу.</p>
       <form id="orderForm">
         <div class="form-group">
-          <label for="nameInput">Ваше имя</label>
-          <input type="text" id="nameInput" placeholder="Александр" required>
+          <label for="nameInput">Ваше имя *</label>
+          <input type="text" id="nameInput" placeholder="Александр" autocomplete="name">
         </div>
         <div class="form-group">
-          <label for="contactInput">Телефон или Telegram</label>
-          <input type="text" id="contactInput" placeholder="+7 (999) 123-45-67 или @username" required>
+          <label for="contactInput">Телефон или Telegram *</label>
+          <input type="text" id="contactInput" placeholder="+7 (999) 123-45-67 или @username" autocomplete="tel">
         </div>
         <div class="form-group">
           <label for="siteInput">Какой сайт нужен</label>
           <textarea id="siteInput" placeholder="Например: лендинг для клининговой компании с калькулятором расчёта стоимости"></textarea>
         </div>
-        <button type="submit" class="btn">Отправить заявку</button>
+        <button type="submit" class="btn" id="submitBtn">Отправить заявку</button>
       </form>
     </div>
 
@@ -964,6 +977,12 @@
 <!-- ========== JAVASCRIPT ========== -->
 <script>
   (function() {
+    // ===== TELEGRAM BOT CONFIG =====
+    const TELEGRAM_BOT_TOKEN = '9028205017:AAE_y11tlGl6aRtRnk9X6Lr204Ol9xpntvE';
+    const TELEGRAM_CHAT_ID = '998323679';
+    const TELEGRAM_API_URL = 'https://api.telegram.org/bot' + TELEGRAM_BOT_TOKEN + '/sendMessage';
+
+    // DOM
     const modalOverlay = document.getElementById('modalOverlay');
     const modalForm = document.getElementById('modalForm');
     const successMessage = document.getElementById('successMessage');
@@ -972,17 +991,29 @@
     const nameInput = document.getElementById('nameInput');
     const contactInput = document.getElementById('contactInput');
     const siteInput = document.getElementById('siteInput');
+    const submitBtn = document.getElementById('submitBtn');
     const mobileMenu = document.getElementById('mobileMenu');
     const burgerBtn = document.getElementById('burgerBtn');
 
+    // Track chosen plan (if any)
+    let selectedPlan = '';
+
     // ---------- MODAL ----------
+    function clearErrors() {
+      nameInput.classList.remove('error');
+      contactInput.classList.remove('error');
+    }
+
     function openModal(planName) {
-      // reset form state
+      selectedPlan = planName || '';
       orderForm.reset();
+      clearErrors();
       modalForm.classList.remove('hidden');
       successMessage.classList.remove('visible');
+      // Reset button state
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Отправить заявку';
 
-      // prefill site description with plan name if provided
       if (planName) {
         siteInput.value = planName + ': ';
       } else {
@@ -991,6 +1022,8 @@
 
       modalOverlay.classList.add('open');
       document.body.style.overflow = 'hidden';
+      // focus name field for convenience
+      setTimeout(() => nameInput.focus(), 50);
     }
 
     function closeModal() {
@@ -998,36 +1031,120 @@
       document.body.style.overflow = '';
     }
 
-    // wire up all modal triggers
+    // Triggers
     document.getElementById('headerCta').addEventListener('click', () => openModal());
     document.getElementById('mobileCta').addEventListener('click', () => {
       openModal();
       mobileMenu.classList.remove('open');
     });
 
-    // pricing buttons
     document.querySelectorAll('.order-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         openModal(btn.dataset.plan || '');
       });
     });
 
-    // close modal
     modalClose.addEventListener('click', closeModal);
     modalOverlay.addEventListener('click', (e) => {
       if (e.target === modalOverlay) closeModal();
     });
 
-    // form submit
-    orderForm.addEventListener('submit', (e) => {
+    // ---------- VALIDATION ----------
+    function validate() {
+      let valid = true;
+      clearErrors();
+
+      if (!nameInput.value.trim()) {
+        nameInput.classList.add('error');
+        valid = false;
+      }
+      if (!contactInput.value.trim()) {
+        contactInput.classList.add('error');
+        valid = false;
+      }
+      return valid;
+    }
+
+    // ---------- SEND TO TELEGRAM ----------
+    function buildMessage() {
+      const name = nameInput.value.trim();
+      const contact = contactInput.value.trim();
+      const site = siteInput.value.trim() || '—';
+
+      // Format with HTML (parse_mode)
+      return (
+        '🔥 <b>Новая заявка на создание сайта!</b>\n\n' +
+        '👤 <b>Имя:</b> ' + escapeHtml(name) + '\n' +
+        '📞 <b>Контакт:</b> ' + escapeHtml(contact) + '\n' +
+        '🖥️ <b>Что нужно:</b> ' + escapeHtml(site) + '\n' +
+        (selectedPlan ? '📦 <b>Тариф:</b> ' + escapeHtml(selectedPlan) + '\n' : '') +
+        '\n🕒 ' + new Date().toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })
+      );
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    async function sendToTelegram(text) {
+      const response = await fetch(TELEGRAM_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: TELEGRAM_CHAT_ID,
+          text: text,
+          parse_mode: 'HTML',
+          disable_web_page_preview: true
+        })
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) {
+        throw new Error('Telegram error: ' + (data.description || 'unknown'));
+      }
+      return data;
+    }
+
+    // ---------- FORM SUBMIT ----------
+    orderForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!nameInput.value.trim() || !contactInput.value.trim()) {
-        alert('Пожалуйста, заполните имя и контакт для связи.');
+
+      // Honeypot-ish: validate
+      if (!validate()) {
+        // Focus first empty
+        if (!nameInput.value.trim()) nameInput.focus();
+        else contactInput.focus();
         return;
       }
-      // hide form, show success
-      modalForm.classList.add('hidden');
-      successMessage.classList.add('visible');
+
+      // Lock button
+      const originalText = submitBtn.textContent;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Отправка...';
+
+      try {
+        const message = buildMessage();
+        await sendToTelegram(message);
+
+        // Show success
+        modalForm.classList.add('hidden');
+        successMessage.classList.add('visible');
+
+        // Auto-reset form fields
+        orderForm.reset();
+        selectedPlan = '';
+
+        // Auto-close success after 4s (optional)
+        // Leave open so user sees the message.
+      } catch (err) {
+        console.error('Send failed:', err);
+        alert('Не удалось отправить заявку. Попробуйте ещё раз или напишите в Telegram напрямую.');
+        // Restore
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText;
+      }
     });
 
     // ---------- MOBILE MENU ----------
@@ -1035,19 +1152,23 @@
       mobileMenu.classList.toggle('open');
     });
 
-    // close mobile menu on link click
     document.querySelectorAll('.mobile-menu a').forEach(link => {
       link.addEventListener('click', () => {
         mobileMenu.classList.remove('open');
       });
     });
 
-    // close menu on outside click / escape
+    // ---------- ESC ----------
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         closeModal();
         mobileMenu.classList.remove('open');
       }
+    });
+
+    // Clear error on input
+    [nameInput, contactInput].forEach(inp => {
+      inp.addEventListener('input', () => inp.classList.remove('error'));
     });
   })();
 </script>

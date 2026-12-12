@@ -992,10 +992,8 @@
 <!-- ========== JAVASCRIPT ========== -->
 <script>
   (function() {
-    // ===== TELEGRAM BOT CONFIG =====
-    const TELEGRAM_BOT_TOKEN = '9028205017:AAE_y11tlGl6aRtRnk9X6Lr204Ol9xpntvE';
-    const TELEGRAM_CHAT_ID = '998323679';
-    const TELEGRAM_API_URL = 'https://api.telegram.org/bot' + TELEGRAM_BOT_TOKEN + '/sendMessage';
+    // ===== TELEGRAM PROXY CONFIG =====
+    const TELEGRAM_API_URL = 'https://metall-buturlinovka.ru';
 
     // DOM
     const modalOverlay = document.getElementById('modalOverlay');
@@ -1010,10 +1008,8 @@
     const mobileMenu = document.getElementById('mobileMenu');
     const burgerBtn = document.getElementById('burgerBtn');
 
-    // Track chosen plan (if any)
     let selectedPlan = '';
 
-    // ---------- MODAL ----------
     function clearErrors() {
       nameInput.classList.remove('error');
       contactInput.classList.remove('error');
@@ -1025,7 +1021,6 @@
       clearErrors();
       modalForm.classList.remove('hidden');
       successMessage.classList.remove('visible');
-      // Reset button state
       submitBtn.disabled = false;
       submitBtn.textContent = 'Отправить заявку';
 
@@ -1037,7 +1032,6 @@
 
       modalOverlay.classList.add('open');
       document.body.style.overflow = 'hidden';
-      // focus name field for convenience
       setTimeout(() => nameInput.focus(), 50);
     }
 
@@ -1046,7 +1040,6 @@
       document.body.style.overflow = '';
     }
 
-    // Triggers
     document.getElementById('headerCta').addEventListener('click', () => openModal());
     document.getElementById('mobileCta').addEventListener('click', () => {
       openModal();
@@ -1064,7 +1057,6 @@
       if (e.target === modalOverlay) closeModal();
     });
 
-    // ---------- VALIDATION ----------
     function validate() {
       let valid = true;
       clearErrors();
@@ -1080,13 +1072,11 @@
       return valid;
     }
 
-    // ---------- SEND TO TELEGRAM ----------
     function buildMessage() {
       const name = nameInput.value.trim();
       const contact = contactInput.value.trim();
       const site = siteInput.value.trim() || '—';
 
-      // Format with HTML (parse_mode)
       return (
         '🔥 <b>Новая заявка на создание сайта!</b>\n\n' +
         '👤 <b>Имя:</b> ' + escapeHtml(name) + '\n' +
@@ -1108,12 +1098,7 @@
       const response = await fetch(TELEGRAM_API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: TELEGRAM_CHAT_ID,
-          text: text,
-          parse_mode: 'HTML',
-          disable_web_page_preview: true
-        })
+        body: JSON.stringify({ text: text })
       });
       const data = await response.json();
       if (!response.ok || !data.ok) {
@@ -1122,19 +1107,15 @@
       return data;
     }
 
-    // ---------- FORM SUBMIT ----------
     orderForm.addEventListener('submit', async (e) => {
       e.preventDefault();
 
-      // Honeypot-ish: validate
       if (!validate()) {
-        // Focus first empty
         if (!nameInput.value.trim()) nameInput.focus();
         else contactInput.focus();
         return;
       }
 
-      // Lock button
       const originalText = submitBtn.textContent;
       submitBtn.disabled = true;
       submitBtn.textContent = 'Отправка...';
@@ -1143,26 +1124,19 @@
         const message = buildMessage();
         await sendToTelegram(message);
 
-        // Show success
         modalForm.classList.add('hidden');
         successMessage.classList.add('visible');
 
-        // Auto-reset form fields
         orderForm.reset();
         selectedPlan = '';
-
-        // Auto-close success after 4s (optional)
-        // Leave open so user sees the message.
       } catch (err) {
         console.error('Send failed:', err);
         alert('Не удалось отправить заявку. Попробуйте ещё раз или напишите в Telegram напрямую.');
-        // Restore
         submitBtn.disabled = false;
         submitBtn.textContent = originalText;
       }
     });
 
-    // ---------- MOBILE MENU ----------
     burgerBtn.addEventListener('click', () => {
       mobileMenu.classList.toggle('open');
     });
@@ -1173,7 +1147,6 @@
       });
     });
 
-    // ---------- ESC ----------
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         closeModal();
@@ -1181,12 +1154,12 @@
       }
     });
 
-    // Clear error on input
     [nameInput, contactInput].forEach(inp => {
       inp.addEventListener('input', () => inp.classList.remove('error'));
     });
   })();
 </script>
+
   <!-- Yandex.Metrika counter -->
 <script type="text/javascript">
     (function(m,e,t,r,i,k,a){
